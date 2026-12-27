@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Timbre Parqueadero</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1.5rem;
+      background: #0f172a;
+      color: #f8fafc;
+      text-align: center;
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin-bottom: 2rem;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    #btn {
+      width: 220px;
+      height: 220px;
+      border-radius: 50%;
+      border: 6px solid #15803d;
+      background: #16a34a;
+      color: #fff;
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      box-shadow: 0 12px 32px rgba(22, 163, 74, 0.35);
+      transition: transform 0.1s ease, background 0.2s ease, opacity 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #btn:active:not(:disabled) {
+      transform: scale(0.94);
+      background: #15803d;
+    }
+    #btn:disabled {
+      background: #334155;
+      border-color: #475569;
+      box-shadow: none;
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+    #estado {
+      margin-top: 2rem;
+      font-size: 1.1rem;
+      font-weight: 500;
+      padding: 0.6rem 1.2rem;
+      border-radius: 999px;
+      background: #1e293b;
+      color: #94a3b8;
+      min-width: 180px;
+    }
+    .ok { color: #4ade80 !important; }
+    .err { color: #f87171 !important; }
+    .enviado { color: #38bdf8 !important; }
+  </style>
+</head>
+<body>
+  <h1>Timbre Parqueadero</h1>
+  <button id="btn" disabled>TIMBRAR</button>
+  <div id="estado">Conectando...</div>
+
+  <script>
+    const MQTT_URL = "wss://z8911280.ala.us-east-1.emqxsl.com:8084/mqtt";
+    const MQTT_TOPIC = "jossie/parqueadero/timbre";
+    const MQTT_USER = "web_timbre";
+    const MQTT_PASS = "1q2w3e";
+
+    const btn = document.getElementById("btn");
+    const estado = document.getElementById("estado");
+
+    const clientId = "web-timbre-" + Math.random().toString(16).substring(2, 10);
+
+    const client = mqtt.connect(MQTT_URL, {
+      clientId: clientId,
+      username: MQTT_USER,
+      password: MQTT_PASS,
+      reconnectPeriod: 3000,
+      connectTimeout: 10000,
+      clean: true
+    });
+
+    function setEstado(texto, clase = "") {
+      estado.textContent = texto;
+      estado.className = clase;
+    }
+
+    client.on("connect", () => {
+      setEstado("Listo", "ok");
+      btn.disabled = false;
+    });
+
+    client.on("reconnect", () => {
+      setEstado("Reconectando...");
+      btn.disabled = true;
+    });
+
+    client.on("offline", () => {
+      setEstado("Sin conexión", "err");
+      btn.disabled = true;
+    });
+
+    client.on("error", (err) => {
+      console.error("Error MQTT:", err);
+      setEstado("Error de conexión", "err");
+      btn.disabled = true;
+    });
+
+    btn.addEventListener("click", () => {
+      if (!client.connected) return;
+
+      btn.disabled = true;
+      setEstado("Enviando...", "enviado");
+
+      client.publish(MQTT_TOPIC, "RING", { qos: 1, retain: false }, (err) => {
+        if (err) {
+          console.error("Error al publicar:", err);
+          setEstado("No se pudo enviar", "err");
+        } else {
+          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+          setEstado("Aviso enviado", "enviado");
+        }
+
+        // Cooldown visual de 4 segundos igual que la ESP32
+        setTimeout(() => {
+          if (client.connected) {
+            setEstado("Listo", "ok");
+            btn.disabled = false;
+          }
+        }, 4000);
+      });
+    });
+  </script>
+</body>
+</html>
